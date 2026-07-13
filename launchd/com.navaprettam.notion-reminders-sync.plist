@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>com.navaprettam.notion-reminders-sync</string>
+
+	<!-- __NODE__ and __PROJECT__ are substituted by scripts/install.sh -->
+	<key>ProgramArguments</key>
+	<array>
+		<string>__NODE__</string>
+		<string>__PROJECT__/src/cli.ts</string>
+		<string>sync</string>
+	</array>
+
+	<key>WorkingDirectory</key>
+	<string>__PROJECT__</string>
+
+	<!-- Every 10 minutes. If the Mac was asleep at the due moment, launchd fires the
+	     run once on wake rather than replaying every tick it missed. -->
+	<key>StartInterval</key>
+	<integer>600</integer>
+
+	<key>RunAtLoad</key>
+	<true/>
+
+	<key>StandardOutPath</key>
+	<string>__HOME__/Library/Logs/notion-reminders-sync.out.log</string>
+	<key>StandardErrorPath</key>
+	<string>__HOME__/Library/Logs/notion-reminders-sync.err.log</string>
+
+	<key>ProcessType</key>
+	<string>Background</string>
+
+	<key>LowPriorityIO</key>
+	<true/>
+</dict>
+</plist>

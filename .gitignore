@@ -1,0 +1,7 @@
+node_modules/
+remindersctl/.build/
+
+# Config and state live in ~/.config and ~/.local/state; the token lives in the
+# Keychain. Nothing secret should ever be in this tree, but belt and braces:
+.env
+*.local.json

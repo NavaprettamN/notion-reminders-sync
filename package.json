@@ -1,0 +1,21 @@
+{
+  "name": "notion-reminders-sync",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Keeps a Notion tasks database and one Apple Reminders list in agreement.",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "setup": "node src/cli.ts setup",
+    "sync": "node src/cli.ts sync",
+    "doctor": "node src/cli.ts doctor",
+    "build:helper": "cd remindersctl && swift build -c release && codesign --force --sign - --identifier com.navaprettam.remindersctl .build/release/remindersctl",
+    "test": "node --test test/merge.test.ts",
+    "test:e2e": "node --test test/e2e.test.ts"
+  },
+  "dependencies": {
+    "@notionhq/client": "^5.1.0"
+  }
+}

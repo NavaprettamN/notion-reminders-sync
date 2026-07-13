@@ -1,0 +1,35 @@
+name = "notion-nag"
+main = "src/index.ts"
+compatibility_date = "2026-01-01"
+workers_dev = true
+
+# Every minute. A habit due at 05:00 has to fire at 05:00 — this is the whole reason we
+# aren't on GitHub Actions, whose scheduled runs are routinely 5–30 minutes late.
+[triggers]
+crons = ["* * * * *"]
+
+[observability]
+enabled = true
+
+# Remembers which tasks have already been nagged about today. Without it, a one-minute
+# cron would push the same habit sixty times an hour.
+[[kv_namespaces]]
+binding = "SENT"
+id = "1bd6792d826642d4923221c7e6562472"
+
+[vars]
+NOTION_DATA_SOURCE_ID = "30a1f285-7f74-81a8-b173-000b9b947438"
+TITLE_PROP = "Name"
+DUE_DATE_PROP = "Due Date"
+DUE_TIME_PROP = "Due Time"
+STATUS_PROP = "Status"
+DONE_OPTION = "Done"
+TIMEZONE = "Asia/Kolkata"
+DEFAULT_HOUR = "9"
+NTFY_SERVER = "https://ntfy.sh"
+PUBLIC_URL = "https://notion-nag.navaprettam-n214.workers.dev"
+
+# Secrets are NOT here. Set them once with:
+#   wrangler secret put NOTION_TOKEN
+#   wrangler secret put NTFY_TOPIC
+#   wrangler secret put SIGNING_SECRET

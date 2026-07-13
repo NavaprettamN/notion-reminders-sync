@@ -1,0 +1,29 @@
+# Throwaway probe: can a GitHub Actions runner reach ntfy.sh at all?
+#
+# Cloudflare Workers cannot — every request, even a plain GET, times out with a 522,
+# which is what forced the push channel off Cloudflare. Before rebuilding on Actions we
+# need to know its egress isn't blocked the same way. Delete this once we know.
+name: probe-ntfy
+
+on:
+  workflow_dispatch:
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Can we reach ntfy.sh?
+        run: |
+          echo "--- plain GET ---"
+          curl -s -o /dev/null -w "GET https://ntfy.sh/ -> HTTP %{http_code} in %{time_total}s\n" \
+            -m 20 https://ntfy.sh/
+
+          echo "--- publish (immediate) ---"
+          curl -s -m 20 -X POST https://ntfy.sh/ \
+            -d "{\"topic\":\"${{ secrets.NTFY_TOPIC }}\",\"title\":\"GitHub Actions probe\",\"message\":\"Reached ntfy from an Actions runner.\",\"priority\":4}" \
+            -w "\nHTTP %{http_code}\n"
+
+          echo "--- publish (scheduled 90s out) ---"
+          curl -s -m 20 -X POST https://ntfy.sh/ \
+            -d "{\"topic\":\"${{ secrets.NTFY_TOPIC }}\",\"title\":\"GitHub Actions delayed probe\",\"message\":\"This one was scheduled 90s in advance by ntfy itself.\",\"delay\":\"90s\",\"priority\":4}" \
+            -w "\nHTTP %{http_code}\n"
