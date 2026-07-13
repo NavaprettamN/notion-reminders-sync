@@ -1,7 +1,37 @@
-# Notion Reminders Sync
+# Notion → phone nagger
 
-Sync tasks from Notion to Apple Reminders so they show up on your Mac and iPhone without manually typing them twice.
+Notion holds the tasks; the phone does the nagging. A task comes due, the phone buzzes,
+you tap **Done ✓**, Notion is marked complete. No Mac in the loop.
 
-Every morning it pulls pending tasks from a Notion database and creates matching reminders. Then every 10 minutes it checks for changes — new tasks become new reminders, completed reminders mark the Notion task as done.
+**Shipped and live.** See `README.md` for how it works and `AGENTS.md` for the traps.
 
-No more switching between apps. Notion is the source of truth for what to do, Reminders is the alarm that nags you to actually do it.
+## Current design
+
+Cloudflare Worker (`worker/`), one-minute cron → queries Notion for *today's unfinished
+tasks only* → pushes via ntfy when a task's due time arrives → the notification's signed
+Done button calls the Worker, which writes back to Notion.
+
+## Decisions made, and why
+
+- **Apple Reminders was abandoned.** The original build (`src/`, `remindersctl/`,
+  `launchd/`) worked — two-way sync, 44 tests — but Apple publishes no server API for
+  Reminders. EventKit is the only door and it is local to a Mac, so it could never run in
+  the cloud. Code retained; nothing runs it.
+- **Polling every minute, not ntfy scheduled delivery.** Scheduling pushes in advance
+  would let an unpunctual cron work, but a scheduled push cannot be recalled (finishing a
+  task early still nags) and tasks added between runs get missed. Polling reads current
+  truth. Rejected deliberately — do not reintroduce.
+- **Not GitHub Actions.** Its scheduled runs are 10–40 min late and sometimes dropped;
+  useless for "nag me at 05:00".
+- **A due-date window (today only).** The database is a habit tracker: 770 of its 784
+  "pending" tasks are overdue by up to 349 days. Syncing all pending tasks would push
+  hundreds of instantly-overdue nags.
+- **Tasks with no due *time*** fire at `DEFAULT_HOUR` (09:00). Tasks with no due *date*
+  are never pushed — user confirmed this is wanted.
+
+## Open questions
+
+- `ntfy.envs.net` is a free third-party server and is now load-bearing. If pushes go
+  quiet, that is the first suspect. Pushcut / Pushover / Telegram / Discord are verified
+  reachable from a Worker (ntfy.sh is **not**). Pushover ($5) is the sturdy fallback.
+- The retired Reminders code could be deleted; kept for now.
