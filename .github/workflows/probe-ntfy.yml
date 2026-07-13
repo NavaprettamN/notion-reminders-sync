@@ -5,7 +5,7 @@
 # need to know its egress isn't blocked the same way. Delete this once we know.
 name: probe-ntfy
 
-on:
+"on":
   workflow_dispatch:
 
 jobs:
