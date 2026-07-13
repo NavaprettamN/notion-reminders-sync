@@ -1,85 +1,88 @@
-# Notion → Apple Reminders Sync
+# Notion → phone nagger
 
-Keeps a Notion tasks database and one Apple Reminders list in agreement, so tasks nag you
-on your Mac and iPhone without being typed twice.
-
-Notion stays the source of truth for *what* to do. Reminders is the alarm that shouts
-about it. Tick a reminder off and the Notion task is marked done; change a task in Notion
-and the reminder follows.
-
-Runs every 10 minutes as a launchd agent.
-
-## How it works
+Reads a Notion tasks database every minute and pushes a notification to your phone the
+moment a task comes due. Tap **Done ✓** on the notification and the Notion task is marked
+complete. Runs entirely in Cloudflare — no Mac, no always-on machine.
 
 ```
-launchd (every 10 min)
-   └── src/cli.ts sync ──── @notionhq/client ────> Notion (data-sources API, 2025-09-03)
-         │
-         └──── JSON over stdio ────> remindersctl (Swift + EventKit)
-                                        └──> Reminders ──iCloud──> iPhone
+Cloudflare cron (every minute)
+   └── worker ──> Notion (data-sources API, 2025-09-03)
+         └──────> ntfy ──> iPhone
+                            └── tap "Done ✓" ──> worker /done ──> Notion ✓
 ```
 
-Each task's last agreed state is remembered, so the sync can tell *which side* changed
-rather than merely that the two differ. If both changed, Notion wins and the conflict is
-logged.
+## Only today, only when due
 
-## Only today's tasks
+The database is a habit tracker with ~1,240 rows and a year of history — 770 of its
+"pending" tasks are overdue by up to 349 days. Those are records, not chores.
 
-A habit tracker accumulates a year of un-ticked rows — 770 of them overdue, in this case.
-Those are records, not chores, and turning them into reminders would bury the phone.
+So the worker asks Notion for **today's unfinished tasks only** (a single server-side
+filtered query, not a scan of 1,240 rows — a Worker has a hard CPU budget), and pushes a
+task only when its due time has actually arrived. A task nags **once**; a KV marker stops
+the one-minute cron from pushing it sixty times an hour.
 
-So only tasks inside a **window** get a reminder. The default is *today only*
-(`window: { pastDays: 0, futureDays: 0 }` in the config). Everything else stays in Notion.
-When a task ages out of the window its reminder is retired; the Notion task is untouched.
+Nothing more than 30 minutes late is pushed at all. If the worker were down when a habit
+came due, shouting about it hours later only teaches you to ignore it.
+
+## The due time lives in two columns
+
+Tasks store a date-only "Due Date" plus a **separate text column** "Due Time" (`5:00`,
+`22:00` — a 24-hour clock). Both are read and combined **in Asia/Kolkata**, not UTC:
+"Wake Up at 5 AM" on the 14th is `2026-07-13T23:30:00Z`. Get this wrong and every alarm
+fires at the wrong hour. Tasks with no time default to 09:00.
 
 ## Setup
 
 ```bash
+cd worker
 npm install
-npm run build:helper     # builds + signs the Swift helper
-npm run setup            # token, database, schema, permission, dry run
-./scripts/install.sh     # installs the launchd agent
+npx wrangler kv namespace create SENT        # put the id in wrangler.toml
+npx wrangler secret put NOTION_TOKEN
+npx wrangler secret put NTFY_TOPIC
+npx wrangler secret put SIGNING_SECRET       # any long random string
+npx wrangler deploy
 ```
 
-`setup` reads your database schema and works out which properties mean title, due date,
-done and priority — including the case where the clock time lives in a separate text
-column beside a date-only due date.
-
-The Notion token goes in the **login Keychain**, never in this repo.
-
-## Day to day
+On the phone: install **ntfy**, subscribe to your topic, and set the server to the one in
+`NTFY_SERVER` (see the warning below).
 
 ```bash
-npm run sync -- --dry-run   # show what it would do, change nothing
-npm run sync                # run once now
-npm run doctor              # check token, permission, list, database
-tail -f ~/Library/Logs/notion-reminders-sync.log
+npm test                                      # timezone + clock parsing
+curl https://<worker>/dry-run                 # what it sees and would push, changes nothing
+npx wrangler tail                             # live logs
 ```
 
-`--force` overrides the safety guards. You should rarely want it.
+## ⚠️ ntfy.sh does not work from Cloudflare
 
-## Safety
+**Cloudflare Workers cannot reach `ntfy.sh`.** Every request — even a plain `GET /` —
+times out with a `522`, while the same request from a laptop or a GitHub runner succeeds
+in under a second. ntfy.sh appears to block Cloudflare's egress.
 
-It edits a real task list on a timer with nobody watching, so:
+Hence `NTFY_SERVER = https://ntfy.envs.net`, a different public ntfy server, which
+Cloudflare reaches fine. The ntfy iOS app talks to any server — set the server per topic
+when you subscribe. **Background push delivery on iOS was verified on a real phone**, with
+the app fully closed; don't swap servers without re-testing that, because a server that
+doesn't forward to Apple's push service will deliver only when you open the app, which is
+useless for a 5am alarm.
 
-- It only ever touches **one list**, and only reminders it created. Anything you add to
-  that list by hand is left alone.
-- If Notion returns **zero tasks** while tasks are linked, it stops. An empty read is what
-  a transient auth failure looks like, and acting on it would empty your list.
-- More than **25 destructive actions** in one run and it stops and asks for a human.
-  Creating reminders doesn't count — a big first sync is legitimate.
-- A reminder you **delete by hand stays deleted**. It does not come back every ten
-  minutes, and deleting it does not complete the Notion task.
+Verified reachable from a Worker, if this one ever dies: Pushcut, Pushover, Telegram,
+Discord, Alertzy. Verified *un*reachable: ntfy.sh.
 
-## Tests
+## Security
 
-```bash
-npm test                     # 44 unit tests, pure, instant
-NRS_E2E=1 npm run test:e2e   # 7 tests against real Notion + real Reminders
-```
+The **Done ✓** button's URL rides through a public push server, so treat it as public. It
+is HMAC-signed (`SIGNING_SECRET`): a forged or missing signature is rejected (403/400), so
+seeing the link doesn't let anyone tick off your tasks — or guess at other page ids.
 
-The E2E suite is the only thing that can prove the two parts no mock can reach: that macOS
-really grants Reminders access, and that reminders really get an alarm attached. It works
-on a throwaway page in a throwaway list and cleans up after itself.
+The ntfy topic name is itself a secret: anyone who knows it can read your notifications.
+It's a Cloudflare secret, not in this repo.
 
-See `AGENTS.md` for the platform traps — they are not obvious and they cost real time.
+## The Apple Reminders version (retired)
+
+`src/`, `remindersctl/`, `launchd/` are the original: a Swift EventKit helper plus a
+two-way sync that ran on the Mac via launchd. It worked — 51 tests, real bidirectional
+sync — but Reminders only exists on a Mac you own, so it couldn't move to the cloud.
+Apple publishes no server API for Reminders; EventKit is the only door and it's local.
+
+The code is kept because it's sound and the platform notes in `AGENTS.md` are hard-won.
+Nothing runs it any more; the launchd agent is uninstalled.

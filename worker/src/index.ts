@@ -319,41 +319,6 @@ export default {
       });
     }
 
-    // Temporary: works out what the Worker's egress can actually reach.
-    if (url.pathname === "/debug-push") {
-      const attempts: Record<string, string> = {};
-      const probe = async (name: string, run: () => Promise<Response>) => {
-        try {
-          const response = await run();
-          attempts[name] = `${response.status} ${(await response.text()).slice(0, 80)}`;
-        } catch (error) {
-          attempts[name] = `THREW ${error}`;
-        }
-      };
-
-      await probe("GET ntfy.sh", () => fetch("https://ntfy.sh/"));
-      await probe("POST root json", () =>
-        fetch("https://ntfy.sh/", {
-          method: "POST",
-          body: JSON.stringify({ topic: env.NTFY_TOPIC, title: "debug", message: "root json" }),
-        }),
-      );
-      await probe("POST /topic", () =>
-        fetch(`https://ntfy.sh/${env.NTFY_TOPIC}`, {
-          method: "POST",
-          headers: { Title: "debug" },
-          body: "topic url",
-        }),
-      );
-      await probe("GET example.com (egress sanity)", () => fetch("https://example.com/"));
-      // Candidate replacements — do they answer a Worker at all?
-      await probe("telegram api", () => fetch("https://api.telegram.org/"));
-      await probe("pushover api", () => fetch("https://api.pushover.net/1/messages.json", { method: "POST" }));
-      await probe("ntfy alt (ntfy.envs.net)", () => fetch("https://ntfy.envs.net/"));
-
-      return Response.json(attempts);
-    }
-
     if (url.pathname === "/health") return new Response("ok");
 
     return new Response("notion-nag", { status: 404 });

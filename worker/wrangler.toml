@@ -26,7 +26,7 @@ STATUS_PROP = "Status"
 DONE_OPTION = "Done"
 TIMEZONE = "Asia/Kolkata"
 DEFAULT_HOUR = "9"
-NTFY_SERVER = "https://ntfy.sh"
+NTFY_SERVER = "https://ntfy.envs.net"
 PUBLIC_URL = "https://notion-nag.navaprettam-n214.workers.dev"
 
 # Secrets are NOT here. Set them once with:

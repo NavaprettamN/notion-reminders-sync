@@ -2,6 +2,45 @@
 
 Things that cost real time to discover. Read before changing the corresponding area.
 
+## What actually runs: the Cloudflare worker (`worker/`)
+
+The live system is `worker/` — a Cloudflare Worker on a one-minute cron that reads Notion
+and pushes to the phone via ntfy, with a signed **Done ✓** button that writes back. The
+Apple Reminders sync below it (`src/`, `remindersctl/`, `launchd/`) is **retired**: it
+worked, but Apple publishes no server API for Reminders, so it could only ever run on a
+Mac that was awake. Read `README.md` first.
+
+## ntfy.sh is unreachable from Cloudflare Workers
+
+`fetch("https://ntfy.sh/")` from a Worker returns **522 after a ~20s timeout** — every
+path, every method, including a bare GET. The same request from a laptop or a GitHub
+Actions runner returns 200 in under a second. ntfy.sh blocks Cloudflare's egress.
+
+This cost an afternoon. `NTFY_SERVER` therefore points at `ntfy.envs.net`. If pushes ever
+stop, check this first, and *test any replacement from inside the Worker* — not from a
+terminal, which will happily succeed and tell you nothing.
+
+Probed from a Worker and reachable: Pushcut, Pushover, Telegram, Discord, Alertzy,
+ntfy.envs.net. Unreachable: ntfy.sh.
+
+**iOS caveat that constrains the choice:** the ntfy app only gets instant *background*
+push through ntfy.sh's Apple-push infrastructure. A third-party ntfy server must forward
+to it, or notifications arrive only when the app is opened — fatal for a 5am alarm.
+`ntfy.envs.net` was verified on a real phone with the app closed. Re-verify if you switch.
+
+## Why not GitHub Actions
+
+Its scheduled runs are routinely 10–40 minutes late and are sometimes dropped; the cron
+expression you write is a hint, not a promise. That is fine for a nightly job and useless
+for "nag me at 05:00".
+
+ntfy's *scheduled delivery* (`delay`) would sidestep that — hand ntfy the message hours
+early and it fires at the exact minute — but a scheduled push cannot be recalled, so
+finishing a task early still nags you, and tasks added between runs get missed. Polling
+every minute reads the current truth instead and has neither flaw. Don't trade it away.
+
+## Below here: the retired Apple Reminders sync
+
 ## macOS attributes privacy prompts to the *responsible process*, not the caller
 
 The single biggest trap here. When a CLI asks for Reminders access, macOS does not ask
