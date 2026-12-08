@@ -5,3 +5,4 @@ remindersctl/.build/
 # Keychain. Nothing secret should ever be in this tree, but belt and braces:
 .env
 *.local.json
+.env.local

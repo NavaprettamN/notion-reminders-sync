@@ -1,0 +1,23 @@
+# Relay: ntfy.sh blocks Cloudflare Workers, so the Worker dispatches this workflow
+# and GitHub's runner posts to ntfy.sh. ntfy.sh is the only server that wakes iOS in
+# the background. The topic is a repo secret; the Worker never sees it.
+name: push
+on:
+  workflow_dispatch:
+    inputs:
+      payload:
+        description: ntfy JSON message without the topic
+        required: true
+jobs:
+  push:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Post to ntfy.sh
+        env:
+          PAYLOAD: ${{ inputs.payload }}
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+        run: |
+          [ -z "$NTFY_TOPIC" ] && { echo "NTFY_TOPIC secret not set"; exit 1; }
+          echo "$PAYLOAD" | jq --arg t "$NTFY_TOPIC" '. + {topic: $t}' \
+            | curl -sS --fail-with-body -X POST -d @- https://ntfy.sh/

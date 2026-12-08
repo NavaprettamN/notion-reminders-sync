@@ -12,7 +12,7 @@ export type Env = {
   SENT: KVNamespace;
 
   NOTION_TOKEN: string;
-  NTFY_TOPIC: string;
+  GH_TOKEN: string;
   SIGNING_SECRET: string;
 
   NOTION_DATA_SOURCE_ID: string;
@@ -23,7 +23,7 @@ export type Env = {
   DONE_OPTION: string;
   TIMEZONE: string;
   DEFAULT_HOUR: string;
-  NTFY_SERVER: string;
+  GH_REPO: string;
   PUBLIC_URL: string;
 };
 
@@ -221,30 +221,42 @@ async function push(env: Env, task: Task): Promise<void> {
     hour12: false,
   }).format(task.due);
 
-  const response = await fetch(env.NTFY_SERVER, {
-    method: "POST",
-    body: JSON.stringify({
-      topic: env.NTFY_TOPIC,
-      title: task.title,
-      message: `Due ${when}`,
-      tags: ["alarm_clock"],
-      priority: 4, // above default: makes it through Focus modes on iOS
-      click: task.url, // tapping the body opens the Notion page
-      actions: [
-        {
-          action: "http",
-          label: "Done ✓",
-          url: doneUrl,
-          method: "POST",
-          // Dismiss the notification once Notion has accepted it.
-          clear: true,
-        },
-      ],
-    }),
-  });
+  // ntfy.sh blocks Cloudflare egress, so hand the message to a GitHub Action that
+  // posts it (.github/workflows/push.yml). The topic lives in that repo's secrets.
+  const payload = {
+    title: task.title,
+    message: `Due ${when}`,
+    tags: ["alarm_clock"],
+    priority: 4, // above default: makes it through Focus modes on iOS
+    click: task.url, // tapping the body opens the Notion page
+    actions: [
+      {
+        action: "http",
+        label: "Done ✓",
+        url: doneUrl,
+        method: "POST",
+        // Dismiss the notification once Notion has accepted it.
+        clear: true,
+      },
+    ],
+  };
+
+  const response = await fetch(
+    `https://api.github.com/repos/${env.GH_REPO}/actions/workflows/push.yml/dispatches`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${env.GH_TOKEN}`,
+        Accept: "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+        "User-Agent": "notion-nag",
+      },
+      body: JSON.stringify({ ref: "master", inputs: { payload: JSON.stringify(payload) } }),
+    },
+  );
 
   if (!response.ok) {
-    throw new Error(`ntfy -> ${response.status}: ${await response.text()}`);
+    throw new Error(`github dispatch -> ${response.status}: ${await response.text()}`);
   }
 }
 
