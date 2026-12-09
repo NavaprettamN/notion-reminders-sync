@@ -2,8 +2,8 @@
 
 ## Working tree
 
-Clean. Everything committed and pushed to `NavaprettamN/notion-reminders-sync` (private,
-branch `master`). The Worker is deployed and running.
+Clean once this checkpoint is committed. Pushed to `NavaprettamN/notion-reminders-sync`
+(private, branch `master`). The Worker is deployed and running the relay.
 
 ## Done
 
@@ -14,6 +14,9 @@ branch `master`). The Worker is deployed and running.
 - [x] Timezone handling (Asia/Kolkata) — 8 unit tests
 - [x] Retired the Apple Reminders sync: launchd agent uninstalled, reminders cleared
 - [x] Docs: README.md (live system), AGENTS.md (platform traps)
+- [x] 2026-12-08: iOS banners were missing because `ntfy.envs.net` gives no background
+      push. Moved delivery to Worker -> GitHub Action (`push.yml`) -> ntfy.sh. Verified
+      with a real task: banner arrived, Done ✓ wrote `Done` back to Notion.
 
 ## Not doing (decided)
 
@@ -23,7 +26,11 @@ branch `master`). The Worker is deployed and running.
 ## Possible next
 
 - [ ] Delete the retired `src/`, `remindersctl/`, `launchd/`, `test/` Reminders code
-- [ ] Move off `ntfy.envs.net` if it proves unreliable (Pushover $5 is the sturdy option)
+- [ ] Delete the stale `NTFY_TOPIC` Worker secret (`npx wrangler secret delete NTFY_TOPIC`)
+- [ ] Unsubscribe the old `ntfy.envs.net/notion-nag…` and `ntfy.sh/notion-nag-cbd2…` topics
+      in the phone app
+- [ ] `nagger/` and `obsidian/relay` still post to `ntfy.envs.net` and have the same
+      no-banner problem on iOS
 - [ ] Failure alerting: nothing shouts if the Worker starts erroring. `wrangler tail` and
       the Cloudflare dashboard are the only visibility today.
 
@@ -34,5 +41,5 @@ branch `master`). The Worker is deployed and running.
 - Health/preview: `GET /dry-run` shows today's tasks and what it would push right now.
 - Logs: `cd worker && npx wrangler tail`
 - Secrets live in Cloudflare (`wrangler secret list`), not in the repo: `NOTION_TOKEN`,
-  `NTFY_TOPIC`, `SIGNING_SECRET`. The Notion token is also in the macOS login Keychain
+  `SIGNING_SECRET`, `GH_TOKEN` (the ntfy topic is a GitHub repo secret, `gh secret list`). The Notion token is also in the macOS login Keychain
   (`security find-generic-password -s notion-reminders-sync -w`).

@@ -31,7 +31,8 @@ Done button calls the Worker, which writes back to Notion.
 
 ## Open questions
 
-- `ntfy.envs.net` is a free third-party server and is now load-bearing. If pushes go
-  quiet, that is the first suspect. Pushcut / Pushover / Telegram / Discord are verified
-  reachable from a Worker (ntfy.sh is **not**). Pushover ($5) is the sturdy fallback.
+- Delivery goes Worker -> GitHub Action -> ntfy.sh (decided 2026-12-08). `ntfy.envs.net`
+  was rejected: it gives no iOS background push. A self-hosted ntfy with
+  `upstream-base-url: https://ntfy.sh` was the alternative. If the GitHub dependency
+  becomes a problem, Pushover ($5) is reachable from a Worker directly.
 - The retired Reminders code could be deleted; kept for now.

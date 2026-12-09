@@ -10,23 +10,34 @@ Apple Reminders sync below it (`src/`, `remindersctl/`, `launchd/`) is **retired
 worked, but Apple publishes no server API for Reminders, so it could only ever run on a
 Mac that was awake. Read `README.md` first.
 
-## ntfy.sh is unreachable from Cloudflare Workers
+## ntfy.sh blocks Cloudflare Workers, so pushes go through a GitHub Action
 
 `fetch("https://ntfy.sh/")` from a Worker returns **522 after a ~20s timeout** — every
-path, every method, including a bare GET. The same request from a laptop or a GitHub
-Actions runner returns 200 in under a second. ntfy.sh blocks Cloudflare's egress.
+path, every method. The same request from a laptop or a GitHub runner returns 200 in
+under a second. ntfy.sh blocks Cloudflare's egress. Test any replacement *from inside a
+Worker*; a terminal will succeed and tell you nothing.
 
-This cost an afternoon. `NTFY_SERVER` therefore points at `ntfy.envs.net`. If pushes ever
-stop, check this first, and *test any replacement from inside the Worker* — not from a
-terminal, which will happily succeed and tell you nothing.
+**`ntfy.envs.net` is not a fix.** It is reachable, but iOS then gets no background push:
+messages land in the app (hundreds piled up) and only show when it is opened, with no
+banner. An earlier note here claiming it was verified with the app closed was wrong. iOS
+instant push only works through ntfy.sh's Apple-push infrastructure.
 
-Probed from a Worker and reachable: Pushcut, Pushover, Telegram, Discord, Alertzy,
-ntfy.envs.net. Unreachable: ntfy.sh.
+**What runs now (verified end to end 2026-12-08):** the Worker calls
+`POST api.github.com/repos/NavaprettamN/notion-reminders-sync/actions/workflows/push.yml/dispatches`
+with the ntfy JSON (no topic) as the `payload` input. `.github/workflows/push.yml` adds
+the topic from the `NTFY_TOPIC` **repo secret** and posts to ntfy.sh. Dispatch runs start
+in seconds (about 7s total); it is *scheduled* runs that are late. The Worker still owns
+the cron, the KV dedupe and the signed Done button.
 
-**iOS caveat that constrains the choice:** the ntfy app only gets instant *background*
-push through ntfy.sh's Apple-push infrastructure. A third-party ntfy server must forward
-to it, or notifications arrive only when the app is opened — fatal for a 5am alarm.
-`ntfy.envs.net` was verified on a real phone with the app closed. Re-verify if you switch.
+- Worker secrets: `NOTION_TOKEN`, `SIGNING_SECRET`, `GH_TOKEN` (fine-grained PAT, this
+  repo only, Actions read/write). The PAT is also in the git-ignored `.env.local`.
+  `NTFY_TOPIC` on the Worker is stale and unused. Delete it.
+- The repo's branch is `master`; the dispatch `ref` must match.
+- Cost: about one Actions minute per push on a private repo (2,000 free a month).
+- The phone subscribes to `ntfy.sh/<topic>` (default server). Topic name is a password.
+
+Other Worker-reachable services, if this ever dies: Pushcut, Pushover, Telegram,
+Discord, Alertzy.
 
 ## Why not GitHub Actions
 
